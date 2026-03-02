@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TapGold - Telegram Mini App</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0f0f1e 0%, #1a1a2e 100%);
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+
+        .coin-container {
+            perspective: 1000px;
+        }
+
+        .golden-coin {
+            width: 180px;
+            height: 180px;
+            background: radial-gradient(circle at 30% 30%, #ffd700, #ffb700, #ff9500);
+            border-radius: 50%;
+            box-shadow: 
+                0 0 50px rgba(255, 215, 0, 0.8),
+                0 0 100px rgba(255, 215, 0, 0.4),
+                inset -5px -5px 20px rgba(0, 0, 0, 0.3),
+                inset 5px 5px 20px rgba(255, 255, 255, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 80px;
+            cursor: pointer;
+            transition: transform 0.1s ease;
+            user-select: none;
+            animation: coinFloat 3s ease-in-out infinite;
+        }
+
+        .golden-coin:active {
+            transform: scale(0.95) translateY(5px);
+        }
+
+        @keyframes coinFloat {
+            0%, 100% {
+                transform: translateY(0px) rotateZ(0deg);
+            }
+            50% {
+                transform: translateY(-15px) rotateZ(5deg);
+            }
+        }
+
+        .coin-glow {
+            position: absolute;
+            width: 200px;
+            height: 200px;
+            background: radial-gradient(circle, rgba(255, 215, 0, 0.3) 0%, transparent 70%);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+            pointer-events: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 0.5;
+            }
+            50% {
+                transform: scale(1.2);
+                opacity: 0.8;
+            }
+        }
+
+        .floating-plus {
+            position: fixed;
+            font-weight: bold;
+            color: #ffd700;
+            pointer-events: none;
+            z-index: 1000;
+            font-size: 24px;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+        }
+
+        @keyframes floatUp {
+            0% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-100px) scale(0.5);
+            }
+        }
+
+        .floating-text {
+            animation: floatUp 1.5s ease-out forwards;
+        }
+
+        .tab-button {
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .tab-button.active {
+            color: #ffd700;
+        }
+
+        .tab-button.active::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #ffd700, transparent);
+            border-radius: 2px;
+        }
+
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 215, 0, 0.1);
+        }
+
+        .task-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .task-card:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 215, 0, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .claim-button {
+            background: linear-gradient(135deg, #ffd700, #ffb700);
+            color: #000;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            transition: all 0.3s ease;
+        }
+
+        .claim-button:hover {
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+            transform: scale(1.05);
+        }
+
+        .claim-button:disabled {
+            background: rgba(255, 215, 0, 0.3);
+            color: #666;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .referral-link-box {
+            background: rgba(255, 215, 0, 0.1);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            word-break: break-all;
+            font-size: 12px;
+            margin-top: 8px;
+        }
+
+        .nav-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(180deg, rgba(15, 15, 30, 0.9), rgba(15, 15, 30, 0.95));
+            border-top: 1px solid rgba(255, 215, 0, 0.1);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            height: 70px;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .page-content {
+            padding-bottom: 90px;
+            padding-top: 20px;
+        }
+
+        .login-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0f0f1e 0%, #1a1a2e 100%);
+        }
+
+        .login-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            border-radius: 20px;
+            padding: 40px;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 0 40px rgba(255, 215, 0, 0.1);
+        }
+
+        .login-title {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 30px;
+            text-align: center;
+            background: linear-gradient(135deg, #ffd700, #ffb700);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .input-field {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            color: #e0e0e0;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+
+        .input-field:focus {
+            outline: none;
+            border-color: rgba(255, 215, 0, 0.5);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.2);
+        }
+
+        .login-button {
+            width: 100%;
+            background: linear-gradient(135deg, #ffd700, #ffb700);
+            color: #000;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 16px;
+        }
+
+        .login-button:hover {
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .toggle-mode {
+            text-align: center;
+            color: #999;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .toggle-mode span {
+            color: #ffd700;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .admin-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .admin-modal.active {
+            display: flex;
+        }
+
+        .admin-modal-content {
+            background: rgba(15, 15, 30, 0.95);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            border-radius: 20px;
+            padding: 30px;
+            width: 90%;
+            max-width: 400px;
+            backdrop-filter: blur(10px);
+        }
+
+        .close-modal {
+            float: right;
+            font-size: 24px;
+            cursor: pointer;
+            color: #ffd700;
+        }
+
+        .stat-box {
+            background: rgba(255, 215, 0, 0.1);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 12px;
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 28px;
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #999;
+            margin-top: 4px;
+        }
+
+        .friend-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .friend-info {
+            flex: 1;
+        }
+
+        .friend-username {
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        .friend-date {
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+        }
+
+        .friend-reward {
+            font-size: 14px;
+            color: #ffd700;
+            font-weight: bold;
+        }
+
+        @media (max-width: 480px) {
+            .login-card {
+                padding: 30px;
+            }
+
+            .login-title {
+                font-size: 24px;
+            }
+
+            .golden-coin {
+                width: 140px;
+                height: 140px;
+                font-size: 60px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginScreen" class="login-container">
+        <div class="login-card">
+            <div class="login-title">🪙 TapGold</div>
+            <div id="loginForm">
+                <input type="text" id="username" class="input-field" placeholder="Username" autocomplete="username">
+                <input type="password" id="password" class="input-field" placeholder="Password" autocomplete="current-password">
+                <button class="login-button" onclick="handleLogin()">Login</button>
+                <div class="toggle-mode">
+                    New here? <span onclick="toggleAuthMode()">Sign Up</span>
+                </div>
+            </div>
+            <div id="signupForm" style="display: none;">
+                <input type="text" id="signupUsername" class="input-field" placeholder="Choose Username" autocomplete="username">
+                <input type="password" id="signupPassword" class="input-field" placeholder="Create Password" autocomplete="new-password">
+                <input type="password" id="signupConfirmPassword" class="input-field" placeholder="Confirm Password" autocomplete="new-password">
+                <input type="text" id="referralCode" class="input-field" placeholder="Referral Code (Optional)">
+                <button class="login-button" onclick="handleSignup()">Sign Up</button>
+                <div class="toggle-mode">
+                    Already have an account? <span onclick="toggleAuthMode()">Login</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="mainApp" style="display: none;">
+        <!-- Home Page -->
+        <div id="homePage" class="page-content">
+            <div class="text-center pt-8">
+                <h2 class="text-2xl font-bold mb-2">Welcome, <span id="usernameDisplay" class="text-yellow-400">User</span></h2>
+                <p class="text-gray-400 text-sm">Tap the coin to earn rewards</p>
+            </div>
+
+            <div class="flex justify-center mt-12 relative coin-container">
+                <div class="coin-glow"></div>
+                <div class="golden-coin" id="goldCoin" onclick="tapCoin()">🪙</div>
+            </div>
+
+            <div class="text-center mt-12">
+                <p class="text-gray-400 text-sm mb-2">Total Balance</p>
+                <p class="text-5xl font-bold text-yellow-400" id="coinBalance">0</p>
+            </div>
+
+            <div class="px-6 mt-12">
+                <div class="glass-effect rounded-16 p-6 text-center">
+                    <p class="text-gray-400 text-sm mb-3">Daily Streak</p>
+                    <p class="text-3xl font-bold text-yellow-400">
+                        <span id="dailyStreak">0</span> Days 🔥
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tasks Page -->
+        <div id="tasksPage" class="page-content" style="display: none;">
+            <div class="px-6 pt-4">
+                <h2 class="text-2xl font-bold mb-6">Available Tasks</h2>
+                <div id="tasksList"></div>
+            </div>
+        </div>
+
+        <!-- Friends Page -->
+        <div id="friendsPage" class="page-content" style="display: none;">
+            <div class="px-6 pt-4">
+                <h2 class="text-2xl font-bold mb-4">Referral Program</h2>
+                
+                <div class="glass-effect rounded-12 p-4 mb-6">
+                    <p class="text-gray-400 text-sm mb-2">Your Referral Link</p>
+                    <div class="referral-link-box" id="referralLink">t.me/YourBotName/AppName?start=username</div>
+                    <button class="claim-button w-full mt-3" onclick="copyReferralLink()">Copy Link</button>
+                </div>
+
+                <div class="glass-effect rounded-12 p-4 mb-6">
+                    <p class="text-gray-400 text-sm mb-2">Referral Statistics</p>
+                    <div class="flex justify-between mt-3">
+                        <div>
+                            <p class="text-2xl font-bold text-yellow-400" id="referralCount">0</p>
+                            <p class="text-xs text-gray-400 mt-1">Friends Invited</p>
+                        </div>
+                        <div>
+                            <p class="text-2xl font-bold text-yellow-400" id="referralEarnings">0</p>
+                            <p class="text-xs text-gray-400 mt-1">Earnings</p>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 class="text-xl font-bold mb-4 mt-8">Your Friends</h3>
+                <div id="friendsList"></div>
+            </div>
+        </div>
+
+        <!-- Admin Panel -->
+        <div id="adminPage" class="page-content" style="display: none;">
+            <div class="px-6 pt-4">
+                <h2 class="text-2xl font-bold mb-6">Admin Dashboard</h2>
+                <button class="claim-button w-full mb-4" onclick="openAdminModal()">🔐 Unlock Admin Panel</button>
+            </div>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <div class="nav-bar">
+            <button class="tab-button active" onclick="switchPage('home')">
+                <div class="text-2xl">🏠</div>
+                <div class="text-xs mt-1">Home</div>
+            </button>
+            <button class="tab-button" onclick="switchPage('tasks')">
+                <div class="text-2xl">📋</div>
+                <div class="text-xs mt-1">Tasks</div>
+            </button>
+            <button class="tab-button" onclick="switchPage('friends')">
+                <div class="text-2xl">👥</div>
+                <div class="text-xs mt-1">Friends</div>
+            </button>
+            <button class="tab-button" onclick="switchPage('admin')">
+                <div class="text-2xl">⚙️</div>
+                <div class="text-xs mt-1">Admin</div>
+            </button>
+        </div>
+    </div>
+
+    <!-- Admin Modal -->
+    <div id="adminModal" class="admin-modal">
+        <div class="admin-modal-content">
+            <span class="close-modal" onclick="closeAdminModal()">✕</span>
+            <h3 class="text-xl font-bold mb-6 mt-4">Admin Authentication</h3>
+            <input type="password" id="adminPassword" class="input-field" placeholder="Enter Admin Password">
+            <button class="claim-button w-full" onclick="verifyAdminPassword()">Verify</button>
+        </div>
+    </div>
+
+    <!-- Admin Dashboard Modal -->
+    <div id="adminDashboard" class="admin-modal">
+        <div class="admin-modal-content">
+            <span class="close-modal" onclick="closeAdminDashboard()">✕</span>
+            <h3 class="text-xl font-bold mb-6 mt-4">Admin Dashboard</h3>
+            <div class="stat-box">
+                <div class="stat-number" id="totalUsers">0</div>
+                <div class="stat-label">Total Registered Users</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number" id="onlineUsers">0</div>
+                <div class="stat-label">Live Online Users</div>
+            </div>
+            <button class="claim-button w-full mt-4" onclick="logoutAdmin()">Close</button>
+        </div>
+    </div>
+
+    <script src="script.js">// ==================== FIREBASE CONFIGURATION ====================
+// TODO: Replace with your Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyBqM0T7I-JGNjh7Ds2YSl08elp9SRdgJrs",
+  authDomain: "goldtap-2ca81.firebaseapp.com",
+  databaseURL: "https://goldtap-2ca81-default-rtdb.firebaseio.com",
+  projectId: "goldtap-2ca81",
+  storageBucket: "goldtap-2ca81.firebasestorage.app",
+  messagingSenderId: "385121252348",
+  appId: "1:385121252348:web:98415fbc9c419625c77879"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+// ==================== TELEGRAM WEB APP ====================
+const tg = window.Telegram.WebApp;
+tg.ready();
+
+// ==================== GLOBAL VARIABLES ====================
+let currentUser = null;
+let userData = {
+    username: '',
+    coins: 0,
+    referrals_count: 0,
+    completed_tasks: [],
+    referrals: [],
+    created_at: new Date().toISOString()
+};
+
+const REFERRAL_BONUS = 500;
+const TASK_REWARD = 100;
+const TASK_COUNTDOWN = 15;
+const ADMIN_PASSWORD = '123456';
+
+// Sample tasks data
+const tasksData = [
+    {
+        id: 1,
+        name: 'Visit Adsterra',
+        description: 'Click and complete the task',
+        reward: 100,
+        link: 'https://adsterra.com',
+        icon: '🔗'
+    },
+    {
+        id: 2,
+        name: 'Join Community',
+        description: 'Join our Telegram community',
+        reward: 50,
+        link: 'https://t.me/yourbot',
+        icon: '👥'
+    },
+    {
+        id: 3,
+        name: 'Follow Us',
+        description: 'Follow our social media',
+        reward: 75,
+        link: 'https://twitter.com',
+        icon: '⭐'
+    },
+    {
+        id: 4,
+        name: 'Share App',
+        description: 'Share with 5 friends',
+        reward: 200,
+        link: '#',
+        icon: '📱'
+    },
+    {
+        id: 5,
+        name: 'Daily Check-in',
+        description: 'Come back daily',
+        reward: 25,
+        link: '#',
+        icon: '📅'
+    }
+];
+
+// ==================== INITIALIZATION ====================
+document.addEventListener('DOMContentLoaded', function() {
+    checkAuthStatus();
+    initializeEventListeners();
+});
+
+function initializeEventListeners() {
+    // Enter key for login/signup
+    document.getElementById('password')?.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') handleLogin();
+    });
+
+    document.getElementById('signupConfirmPassword')?.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') handleSignup();
+    });
+
+    // Admin password modal
+    document.getElementById('adminPassword')?.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') verifyAdminPassword();
+    });
+}
+
+// ==================== AUTHENTICATION ====================
+function toggleAuthMode() {
+    const loginForm = document.getElementById('loginForm');
+    const signupForm = document.getElementById('signupForm');
+    
+    if (loginForm.style.display === 'none') {
+        loginForm.style.display = 'block';
+        signupForm.style.display = 'none';
+    } else {
+        loginForm.style.display = 'none';
+        signupForm.style.display = 'block';
+    }
+}
+
+async function handleLogin() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value.trim();
+
+    if (!username || !password) {
+        alert('Please fill in all fields');
+        return;
+    }
+
+    try {
+        const snapshot = await database.ref('users/' + username).once('value');
+        
+        if (!snapshot.exists()) {
+            alert('User not found');
+            return;
+        }
+
+        const user = snapshot.val();
+        if (user.password !== btoa(password)) {
+            alert('Invalid password');
+            return;
+        }
+
+        currentUser = username;
+        userData = user;
+        localStorage.setItem('currentUser', username);
+        
+        // Update last online
+        await database.ref('users/' + username + '/last_online').set(new Date().toISOString());
+        
+        showMainApp();
+        loadUserData();
+    } catch (error) {
+        console.error('Login error:', error);
+        alert('Login failed: ' + error.message);
+    }
+}
+
+async function handleSignup() {
+    const username = document.getElementById('signupUsername').value.trim();
+    const password = document.getElementById('signupPassword').value.trim();
+    const confirmPassword = document.getElementById('signupConfirmPassword').value.trim();
+    const referralCode = document.getElementById('referralCode').value.trim();
+
+    if (!username || !password || !confirmPassword) {
+        alert('Please fill in all fields');
+        return;
+    }
+
+    if (password !== confirmPassword) {
+        alert('Passwords do not match');
+        return;
+    }
+
+    if (username.length < 3) {
+        alert('Username must be at least 3 characters');
+        return;
+    }
+
+    try {
+        const snapshot = await database.ref('users/' + username).once('value');
+        
+        if (snapshot.exists()) {
+            alert('Username already exists');
+            return;
+        }
+
+        const newUserData = {
+            username: username,
+            password: btoa(password),
+            coins: 0,
+            referrals_count: 0,
+            completed_tasks: [],
+            referrals: [],
+            created_at: new Date().toISOString(),
+            last_online: new Date().toISOString()
+        };
+
+        // Handle referral bonus
+        if (referralCode) {
+            const referrerSnapshot = await database.ref('users/' + referralCode).once('value');
+            if (referrerSnapshot.exists()) {
+                const referrer = referrerSnapshot.val();
+                referrer.coins = (referrer.coins || 0) + REFERRAL_BONUS;
+                referrer.referrals_count = (referrer.referrals_count || 0) + 1;
+                if (!referrer.referrals) referrer.referrals = [];
+                referrer.referrals.push({
+                    username: username,
+                    joined_at: new Date().toISOString()
+                });
+                await database.ref('users/' + referralCode).set(referrer);
+            }
+        }
+
+        await database.ref('users/' + username).set(newUserData);
+        
+        currentUser = username;
+        userData = newUserData;
+        localStorage.setItem('currentUser', username);
+        
+        showMainApp();
+        loadUserData();
+    } catch (error) {
+        console.error('Signup error:', error);
+        alert('Signup failed: ' + error.message);
+    }
+}
+
+function checkAuthStatus() {
+    const savedUser = localStorage.getItem('currentUser');
+    if (savedUser) {
+        currentUser = savedUser;
+        loadUserDataFromDB(savedUser);
+    }
+}
+
+async function loadUserDataFromDB(username) {
+    try {
+        const snapshot = await database.ref('users/' + username).once('value');
+        if (snapshot.exists()) {
+            userData = snapshot.val();
+            showMainApp();
+            loadUserData();
+        } else {
+            logout();
+        }
+    } catch (error) {
+        console.error('Error loading user data:', error);
+    }
+}
+
+function logout() {
+    currentUser = null;
+    userData = {};
+    localStorage.removeItem('currentUser');
+    document.getElementById('mainApp').style.display = 'none';
+    document.getElementById('loginScreen').style.display = 'flex';
+    document.getElementById('loginForm').style.display = 'block';
+    document.getElementById('signupForm').style.display = 'none';
+    document.getElementById('username').value = '';
+    document.getElementById('password').value = '';
+}
+
+// ==================== MAIN APP ====================
+function showMainApp() {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    switchPage('home');
+}
+
+function switchPage(page) {
+    // Hide all pages
+    document.getElementById('homePage').style.display = 'none';
+    document.getElementById('tasksPage').style.display = 'none';
+    document.getElementById('friendsPage').style.display = 'none';
+    document.getElementById('adminPage').style.display = 'none';
+
+    // Remove active class from all tabs
+    document.querySelectorAll('.tab-button').forEach(btn => {
+        btn.classList.remove('active');
+    });
+
+    // Show selected page and activate tab
+    switch(page) {
+        case 'home':
+            document.getElementById('homePage').style.display = 'block';
+            document.querySelectorAll('.tab-button')[0].classList.add('active');
+            loadUserData();
+            break;
+        case 'tasks':
+            document.getElementById('tasksPage').style.display = 'block';
+            document.querySelectorAll('.tab-button')[1].classList.add('active');
+            loadTasks();
+            break;
+        case 'friends':
+            document.getElementById('friendsPage').style.display = 'block';
+            document.querySelectorAll('.tab-button')[2].classList.add('active');
+            loadFriends();
+            break;
+        case 'admin':
+            document.getElementById('adminPage').style.display = 'block';
+            document.querySelectorAll('.tab-button')[3].classList.add('active');
+            break;
+    }
+}
+
+// ==================== COIN TAPPING ====================
+async function tapCoin() {
+    const coin = document.getElementById('goldCoin');
+    
+    // Visual feedback
+    coin.style.transform = 'scale(0.95) translateY(5px)';
+    setTimeout(() => {
+        coin.style.transform = '';
+    }, 100);
+
+    // Add coin
+    userData.coins += 1;
+    document.getElementById('coinBalance').textContent = userData.coins;
+
+    // Floating +1 animation
+    showFloatingPlus(event);
+
+    // Update in database
+    await database.ref('users/' + currentUser + '/coins').set(userData.coins);
+
+    // Haptic feedback
+    if (tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred('light');
+    }
+}
+
+function showFloatingPlus(event) {
+    const floatingEl = document.createElement('div');
+    floatingEl.className = 'floating-plus floating-text';
+    floatingEl.textContent = '+1';
+    floatingEl.style.left = event.clientX + 'px';
+    floatingEl.style.top = event.clientY + 'px';
+    document.body.appendChild(floatingEl);
+
+    setTimeout(() => {
+        floatingEl.remove();
+    }, 1500);
+}
+
+// ==================== TASKS ====================
+function loadTasks() {
+    const tasksList = document.getElementById('tasksList');
+    tasksList.innerHTML = '';
+
+    tasksData.forEach(task => {
+        const isCompleted = userData.completed_tasks?.includes(task.id);
+        const taskEl = document.createElement('div');
+        taskEl.className = 'task-card';
+
+        taskEl.innerHTML = `
+            <div class="flex justify-between items-start mb-2">
+                <div>
+                    <div class="text-2xl mb-2">${task.icon}</div>
+                    <h3 class="font-bold text-white">${task.name}</h3>
+                    <p class="text-xs text-gray-400 mt-1">${task.description}</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-lg font-bold text-yellow-400">+${task.reward}</p>
+                    <p class="text-xs text-gray-400">coins</p>
+                </div>
+            </div>
+            <div class="flex gap-2 mt-3">
+                <button class="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm font-bold hover:bg-blue-700 transition" 
+                    onclick="openTaskLink(${task.id}, '${task.link}')">
+                    Open Task
+                </button>
+                <button class="flex-1 claim-button" id="claimBtn-${task.id}" onclick="claimTaskReward(${task.id})" ${isCompleted ? '' : 'disabled'}>
+                    ${isCompleted ? 'Claimed ✓' : 'Locked'}
+                </button>
+            </div>
+        `;
+
+        tasksList.appendChild(taskEl);
+    });
+}
+
+function openTaskLink(taskId, link) {
+    if (link === '#') {
+        alert('This task is not yet available');
+        return;
+    }
+
+    window.open(link, '_blank');
+    startTaskCountdown(taskId);
+}
+
+function startTaskCountdown(taskId) {
+    const claimBtn = document.getElementById('claimBtn-' + taskId);
+    let timeLeft = TASK_COUNTDOWN;
+
+    claimBtn.disabled = true;
+    claimBtn.textContent = timeLeft + 's';
+
+    const countdown = setInterval(() => {
+        timeLeft--;
+        claimBtn.textContent = timeLeft + 's';
+
+        if (timeLeft <= 0) {
+            clearInterval(countdown);
+            claimBtn.disabled = false;
+            claimBtn.textContent = 'Claim';
+        }
+    }, 1000);
+}
+
+async function claimTaskReward(taskId) {
+    if (userData.completed_tasks?.includes(taskId)) {
+        alert('You have already claimed this task');
+        return;
+    }
+
+    const task = tasksData.find(t => t.id === taskId);
+    userData.coins += task.reward;
+    userData.completed_tasks.push(taskId);
+
+    try {
+        await database.ref('users/' + currentUser + '/coins').set(userData.coins);
+        await database.ref('users/' + currentUser + '/completed_tasks').set(userData.completed_tasks);
+        
+        document.getElementById('coinBalance').textContent = userData.coins;
+        
+        const claimBtn = document.getElementById('claimBtn-' + taskId);
+        claimBtn.disabled = true;
+        claimBtn.textContent = 'Claimed ✓';
+
+        alert('✅ Reward claimed! +' + task.reward + ' coins');
+        
+        if (tg.HapticFeedback) {
+            tg.HapticFeedback.impactOccurred('medium');
+        }
+    } catch (error) {
+        console.error('Error claiming reward:', error);
+        alert('Failed to claim reward');
+    }
+}
+
+// ==================== FRIENDS & REFERRAL ====================
+function loadFriends() {
+    const username = currentUser;
+    document.getElementById('referralLink').textContent = 
+        `t.me/YourBotName/AppName?start=${username}`;
+
+    document.getElementById('referralCount').textContent = userData.referrals_count || 0;
+    document.getElementById('referralEarnings').textContent = 
+        ((userData.referrals_count || 0) * REFERRAL_BONUS);
+
+    const friendsList = document.getElementById('friendsList');
+    friendsList.innerHTML = '';
+
+    if (!userData.referrals || userData.referrals.length === 0) {
+        friendsList.innerHTML = `
+            <div class="text-center text-gray-400 py-8">
+                <p>No friends invited yet</p>
+                <p class="text-xs mt-2">Share your link to invite friends and earn rewards!</p>
+            </div>
+        `;
+        return;
+    }
+
+    userData.referrals.forEach(friend => {
+        const friendEl = document.createElement('div');
+        friendEl.className = 'friend-card';
+        friendEl.innerHTML = `
+            <div class="friend-info">
+                <div class="friend-username">👤 ${friend.username}</div>
+                <div class="friend-date">Joined: ${new Date(friend.joined_at).toLocaleDateString()}</div>
+            </div>
+            <div class="friend-reward">+${REFERRAL_BONUS}</div>
+        `;
+        friendsList.appendChild(friendEl);
+    });
+}
+
+function copyReferralLink() {
+    const link = document.getElementById('referralLink').textContent;
+    navigator.clipboard.writeText(link).then(() => {
+        alert('✅ Referral link copied to clipboard!');
+    }).catch(err => {
+        console.error('Failed to copy:', err);
+    });
+}
+
+// ==================== ADMIN PANEL ====================
+function openAdminModal() {
+    document.getElementById('adminModal').classList.add('active');
+    document.getElementById('adminPassword').value = '';
+    document.getElementById('adminPassword').focus();
+}
+
+function closeAdminModal() {
+    document.getElementById('adminModal').classList.remove('active');
+}
+
+async function verifyAdminPassword() {
+    const password = document.getElementById('adminPassword').value;
+
+    if (password === ADMIN_PASSWORD) {
+        closeAdminModal();
+        loadAdminDashboard();
+        document.getElementById('adminDashboard').classList.add('active');
+    } else {
+        alert('❌ Invalid password');
+        document.getElementById('adminPassword').value = '';
+    }
+}
+
+async function loadAdminDashboard() {
+    try {
+        const snapshot = await database.ref('users').once('value');
+        const users = snapshot.val() || {};
+        
+        const totalUsers = Object.keys(users).length;
+        let onlineUsers = 0;
+        const now = new Date();
+        const fiveMinutesAgo = new Date(now.getTime() - 5 * 60000);
+
+        Object.values(users).forEach(user => {
+            if (user.last_online) {
+                const lastOnline = new Date(user.last_online);
+                if (lastOnline > fiveMinutesAgo) {
+                    onlineUsers++;
+                }
+            }
+        });
+
+        document.getElementById('totalUsers').textContent = totalUsers;
+        document.getElementById('onlineUsers').textContent = onlineUsers;
+    } catch (error) {
+        console.error('Error loading admin dashboard:', error);
+    }
+}
+
+function closeAdminDashboard() {
+    document.getElementById('adminDashboard').classList.remove('active');
+}
+
+function logoutAdmin() {
+    closeAdminDashboard();
+}
+
+// ==================== USER DATA MANAGEMENT ====================
+async function loadUserData() {
+    try {
+        const snapshot = await database.ref('users/' + currentUser).once('value');
+        if (snapshot.exists()) {
+            userData = snapshot.val();
+        }
+        
+        document.getElementById('usernameDisplay').textContent = userData.username;
+        document.getElementById('coinBalance').textContent = userData.coins || 0;
+        
+        // Calculate daily streak (simple example - you can enhance this)
+        const createdDate = new Date(userData.created_at);
+        const daysPassed = Math.floor((new Date() - createdDate) / (1000 * 60 * 60 * 24)) + 1;
+        document.getElementById('dailyStreak').textContent = Math.min(daysPassed, 365);
+
+    } catch (error) {
+        console.error('Error loading user data:', error);
+    }
+}
+
+// ==================== UTILITY FUNCTIONS ====================
+window.addEventListener('beforeunload', function() {
+    if (currentUser) {
+        database.ref('users/' + currentUser + '/last_online').set(new Date().toISOString());
+    }
+});
+
+// Update last online every minute
+setInterval(function() {
+    if (currentUser) {
+        database.ref('users/' + currentUser + '/last_online').set(new Date().toISOString());
+    }
+}, 60000);</script>
+</body>
+</html>
